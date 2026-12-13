@@ -1,11 +1,9 @@
-package main
+package day3
 
 import "core:fmt"
 import "core:os"
 import "core:strings"
 import "core:unicode/utf8"
-
-FILENAME :: "input.txt"
 
 Puzzle :: struct {
 	width: int,
@@ -145,8 +143,8 @@ solve_p2 :: proc(puzzle: Puzzle) -> int {
 	return count;
 }
 
-main :: proc() {
-	puzzle := read_input(FILENAME)
+run :: proc(filepath: string) {
+	puzzle := read_input(filepath)
 
 	// fmt.println(puzzle)
 

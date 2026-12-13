@@ -1,17 +1,12 @@
-package main
+package day5
 
 import "core:fmt"
-import "core:strings"
 import "core:os"
-import "core:strconv"
 import "core:unicode/utf8"
 import "computer"
 
-
-FILENAME :: "input.txt"
-
 Puzzle :: struct {
-    actions: [dynamic]computer.Action
+    actions: [dynamic]computer.Action,
 }
 
 read_input :: proc(filepath: string) -> Puzzle {
@@ -162,8 +157,8 @@ solve_p2 :: proc(puzzle: Puzzle) -> i64 {
     return sum
 }
 
-main ::proc() {
-    puzzle := read_input(FILENAME)
+run :: proc(filepath: string) {
+    puzzle := read_input(filepath)
 
     solution_p1 := solve_p1(puzzle)
     fmt.println("Part 1:",solution_p1)

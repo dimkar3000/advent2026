@@ -1,7 +1,6 @@
 package computer
 
 import "core:fmt"
-import "core:os"
 import "core:strconv"
 import "core:strings"
 
@@ -46,7 +45,7 @@ computer_octal :: proc(computer: ^Computer) {
 
 @(private)
 computer_multiply :: proc(computer: ^Computer, c: rune) {
-	n, ok := strconv.digit_to_int(c)
+	n, _ := strconv.digit_to_int(c)
 	computer.number *= n
 
 	strings.write_rune(&computer.characters, c)

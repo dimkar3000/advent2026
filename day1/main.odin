@@ -1,4 +1,4 @@
-package main
+package day1
 
 import "core:bufio"
 import "core:fmt"
@@ -13,14 +13,12 @@ Puzzle :: struct {
 
 Tuple :: struct {
 	key: int,
-	value: int
+	value: int,
 }
 
 PuzzleError :: enum {
-	FailedToOpenFile
+	FailedToOpenFile,
 }
-
-FILENAME :: "input.txt"
 
 read_input :: proc(filepath: string) -> (Puzzle, PuzzleError) {
 	file, file_error := os.open(filepath)
@@ -91,8 +89,8 @@ solve_p2 :: proc(collection: [dynamic]Tuple) -> int {
 	return a * b * c
 }
 
-main :: proc() {
-	puzzle, err := read_input(FILENAME)
+run :: proc(filepath: string) {
+	puzzle, _ := read_input(filepath)
 
 	collection := common(puzzle)
 

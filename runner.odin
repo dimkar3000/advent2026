@@ -1,0 +1,29 @@
+package main
+
+import "core:fmt"
+import "day1"
+import "day2"
+import "day3"
+import "day4"
+import "day5"
+import "day6"
+
+main :: proc() {
+	fmt.println("Day 1:")
+	day1.run("day1/input.txt")
+
+	fmt.println("\nDay 2:")
+	day2.run("day2/input.txt")
+
+	fmt.println("\nDay 3:")
+	day3.run("day3/input.txt")
+
+	fmt.println("\nDay 4:")
+	day4.run("day4/input.txt")
+
+	fmt.println("\nDay 5:")
+	day5.run("day5/input.txt")
+
+	fmt.println("\nDay 6:")
+	day6.run("day6/input.txt")
+}

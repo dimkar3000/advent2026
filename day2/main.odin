@@ -1,6 +1,6 @@
 #+feature dynamic-literals
 
-package main
+package day2
 
 import "core:fmt"
 import "core:os"
@@ -12,8 +12,6 @@ Pair :: struct {
 	to:   int,
 	value: int,
 }
-
-FILENAME :: "input.txt"
 
 r_characters :: "oygbvr"
 o_characters :: "ygbvro"
@@ -114,9 +112,9 @@ solve_p2 :: proc(program: string) -> int {
 	return sum
 }
 
-main :: proc() {
+run :: proc(filepath: string) {
 
-	input, _ := os.read_entire_file(FILENAME, context.allocator)
+	input, _ := os.read_entire_file(filepath, context.allocator)
 	s1 := solve_p1(string(input))
 	s2 := solve_p2(string(input))
 

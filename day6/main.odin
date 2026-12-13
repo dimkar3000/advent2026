@@ -1,4 +1,4 @@
-package main
+package day6
 
 import "core:bufio"
 import "core:bytes"
@@ -6,11 +6,10 @@ import "core:container/queue"
 import "core:fmt"
 import "core:os"
 import "core:slice"
-import "core:strings"
 import "core:strconv"
 
 Puzzle :: struct {
-	edges: map[int]([dynamic]int)
+	edges: map[int]([dynamic]int),
 }
 
 Point :: struct {x, y: int}
@@ -18,8 +17,6 @@ Point :: struct {x, y: int}
 TARGET_1 :: Point{47, 30}
 TARGET_2 :: Point{29, 59}
 TARGET_3 :: Point{56, 35}
-
-FILENAME :: "input.txt"
 
 update_edges :: proc(edges: ^map[int]([dynamic]int), left, right: int) {
 	kp, vp, _, _ := map_entry(edges, left)
@@ -55,7 +52,7 @@ read_input :: proc(filepath: string) -> Puzzle {
 
 		rest := data[del+1:]
 		for len(rest) > 0 {
-			part, ok := bytes.split_iterator(&rest, sep)
+			part, _ := bytes.split_iterator(&rest, sep)
 			part = bytes.trim_space(part)
 			// fmt.printf("\tpart:'%s'\n", part)
 			if len(part) <= 0 {
@@ -294,8 +291,8 @@ solve_p2 :: proc(puzzle: Puzzle) -> Point {
 	return shift(transform(t, coords[2026]), delta)
 }
 
-main :: proc() {
-	puzzle := read_input(FILENAME)
+run :: proc(filepath: string) {
+	puzzle := read_input(filepath)
 
 	solution_p1 := solve_p1(puzzle)
 	fmt.println("Part 1:", solution_p1)

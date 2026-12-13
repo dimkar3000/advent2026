@@ -1,4 +1,4 @@
-package main
+package day4
 
 import "core:bufio"
 import "core:fmt"
@@ -8,10 +8,8 @@ import "core:slice"
 import "core:unicode/utf8"
 
 Puzzle :: struct {
-	lines: [dynamic][]rune
+	lines: [dynamic][]rune,
 }
-
-FILENAME :: "./input.txt"
 
 read_input :: proc(filepath: string) -> Puzzle {
 	file, f_err := os.open(filepath)
@@ -46,7 +44,7 @@ minimum_length :: proc(line: []rune) -> int {
 
 	for window < len(line) {
 
-		window_data := make([]rune, window)
+		window_data = make([]rune, window)
 		defer delete(window_data)
 		copy_slice(window_data, line[:window])
 
@@ -95,8 +93,8 @@ solve_p2 :: proc(puzzle: Puzzle) -> int {
 	return minimum_length(all)
 }
 
-main :: proc() {
-	puzzle := read_input(FILENAME)
+run :: proc(filepath: string) {
+	puzzle := read_input(filepath)
 	// fmt.println(puzzle)
 	solution_p1 := solve_p1(puzzle)
 	solution_p2 := solve_p2(puzzle)
