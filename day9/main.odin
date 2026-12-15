@@ -6,7 +6,7 @@ import "core:bufio"
 import "core:slice"
 
 Puzzle :: struct {
-    grid: [][]rune,
+    grid: [][]u8,
 }
 
 read_input :: proc(input: string) -> Puzzle {
@@ -20,8 +20,8 @@ read_input :: proc(input: string) -> Puzzle {
     bufio.reader_init(&reader, stream)
     defer bufio.reader_destroy(&reader)
 
-    runes: [dynamic][]rune
-    line: [dynamic]rune
+    runes: [dynamic][]u8
+    line: [dynamic]u8
 
     for {
         r, _, read_err := bufio.reader_read_rune(&reader)
@@ -29,13 +29,13 @@ read_input :: proc(input: string) -> Puzzle {
 
         if r == '\n' {
             append(&runes,line[:])
-            line = make([dynamic]rune)
+            line = make([dynamic]u8)
         } else {
-            append(&line,r)
+            append(&line,u8(r))
         }
 
         if read_err != nil {
-            append(&line,r)
+            append(&line,u8(r))
             break
         }
     }
@@ -43,12 +43,12 @@ read_input :: proc(input: string) -> Puzzle {
     return Puzzle{runes[:]}
 }
 
-allows_left :: []rune { '.', '-', 'F', 'L' }
-allows_right :: []rune { '.', '-', 'J', '7' }
-allows_up :: []rune { '.', '|', 'F', '7' }
-allows_down :: []rune { '.', '|', 'J', 'L' }
+allows_left :: []u8 { '.', '-', 'F', 'L' }
+allows_right :: []u8 { '.', '-', 'J', '7' }
+allows_up :: []u8 { '.', '|', 'F', '7' }
+allows_down :: []u8 { '.', '|', 'J', 'L' }
 
-common_rules :: proc(grid: [][]rune, row, column, width, height: int) -> (bool, bool, bool, bool) {
+common_rules :: proc(grid: [][]u8, row, column, width, height: int) -> (bool, bool, bool, bool) {
     left_ok := column > 0 && slice.contains(allows_left, grid[row][column - 1])
     right_ok := column < width-1 && slice.contains(allows_right, grid[row][column + 1])
     up_ok := row > 0  && slice.contains(allows_up, grid[row - 1][column])
@@ -57,7 +57,7 @@ common_rules :: proc(grid: [][]rune, row, column, width, height: int) -> (bool, 
     return left_ok, right_ok, up_ok, down_ok
 }
 
-can_be_dash ::proc(grid: [][]rune, row, column, width, height: int) -> bool {
+can_be_dash ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
     up_c := row > 0 ? grid[row - 1][column] : '#'
     down_c := row < height-1 ? grid[row + 1][column] : '#'
 
@@ -66,7 +66,7 @@ can_be_dash ::proc(grid: [][]rune, row, column, width, height: int) -> bool {
     return left_ok && right_ok && !(up_ok && up_c != '.') && !(down_ok && down_c != '.')
 }
 
-can_be_pipe ::proc(grid: [][]rune, row, column, width, height: int) -> bool {
+can_be_pipe ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
     left_c := column > 0 ? grid[row][column - 1] : '#'
     right_c := column < width-1 ? grid[row][column + 1] : '#'
 
@@ -76,7 +76,7 @@ can_be_pipe ::proc(grid: [][]rune, row, column, width, height: int) -> bool {
 }
 
 
-can_be_7 ::proc(grid: [][]rune, row, column, width, height: int) -> bool {
+can_be_7 ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
     right_c := column < width-1 ? grid[row][column + 1] : '#'
     up_c := row > 0 ? grid[row - 1][column] : '#'
 
@@ -85,7 +85,7 @@ can_be_7 ::proc(grid: [][]rune, row, column, width, height: int) -> bool {
     return left_ok && down_ok && !(right_ok && right_c != '.') && !(up_ok && up_c != '.')
 }
 
-can_be_f ::proc(grid: [][]rune, row, column, width, height: int) -> bool {
+can_be_f ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
     left_c := column > 0 ? grid[row][column - 1] : '#'
     up_c := row > 0 ? grid[row - 1][column] : '#'
 
@@ -94,7 +94,7 @@ can_be_f ::proc(grid: [][]rune, row, column, width, height: int) -> bool {
     return right_ok && down_ok && !(left_ok && left_c != '.') && !(up_ok && up_c != '.')
 }
 
-can_be_l ::proc(grid: [][]rune, row, column, width, height: int) -> bool {
+can_be_l ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
     left_c := column > 0 ? grid[row][column - 1] : '#'
     down_c := row < height-1 ? grid[row + 1][column] : '#'
 
@@ -103,7 +103,7 @@ can_be_l ::proc(grid: [][]rune, row, column, width, height: int) -> bool {
     return right_ok && up_ok && !(left_ok && left_c != '.') && !(down_ok && down_c != '.')
 }
 
-can_be_j ::proc(grid: [][]rune, row, column, width, height: int) -> bool {
+can_be_j ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
     right_c := column < width-1 ? grid[row][column + 1] : '#'
     down_c := row < height-1 ? grid[row + 1][column] : '#'
 
@@ -112,7 +112,7 @@ can_be_j ::proc(grid: [][]rune, row, column, width, height: int) -> bool {
     return left_ok && up_ok && !(right_ok && right_c != '.') && !(down_ok && down_c != '.')
 }
 
-pass :: proc(grid: ^[][]rune) {
+pass :: proc(grid: ^[][]u8) {
     // puzzle.grid[0][0] = 'F'
     // puzzle.grid[0][len(puzzle.grid[0])- 1] = '7'
     // puzzle.grid[len(puzzle.grid)- 1][0] = 'L'
@@ -130,7 +130,7 @@ pass :: proc(grid: ^[][]rune) {
                 }
 
                 count_directions := 0
-                last_direction := '.'
+                last_direction: u8 = '.'
 
                 if can_be_pipe(grid^, i, j, width, height) {
                     count_directions += 1
@@ -172,7 +172,7 @@ pass :: proc(grid: ^[][]rune) {
     }
 }
 
-print_puzzle :: proc(grid: [][]rune) {
+print_puzzle :: proc(grid: [][]u8) {
     width := len(grid[0])
     height := len(grid)
     for i:=0; i<height; i+= 1 {
@@ -183,7 +183,7 @@ print_puzzle :: proc(grid: [][]rune) {
     }
 }
 
-print_time :: proc(grid: [][]rune) -> i64 {
+print_time :: proc(grid: [][]u8) -> i64 {
     total: i64 = 0
     width := len(grid[0])
     height := len(grid)
@@ -210,7 +210,7 @@ up_move :: [2]int{-1,0}
 down_move :: [2]int{1,0}
 zero :: [2]int{0,0}
 
-calculate_direction :: proc(character: rune, move: [2]int) -> [2]int {
+calculate_direction :: proc(character: u8, move: [2]int) -> [2]int {
     if character == '-' {
         return move + left_move + right_move
     }
@@ -234,8 +234,8 @@ calculate_direction :: proc(character: rune, move: [2]int) -> [2]int {
     }
 }
 
-copy :: proc(grid: [][]rune) -> [][]rune {
-    g : [dynamic][]rune
+copy :: proc(grid: [][]u8) -> [][]u8 {
+    g : [dynamic][]u8
 
     for row in grid {
         n_row,_ := slice.clone(row)
@@ -245,7 +245,14 @@ copy :: proc(grid: [][]rune) -> [][]rune {
     return g[:]
 }
 
-walk :: proc(grid: [][]rune, blocked_tiles: int) -> bool {
+free_grid :: proc(grid: [][]u8) {
+    for row in grid {
+        delete(row)
+    }
+    delete(grid)
+}
+
+walk :: proc(grid: [][]u8, blocked_tiles: int) -> bool {
     position : [2]int
     move := right_move
 
@@ -289,7 +296,7 @@ walk :: proc(grid: [][]rune, blocked_tiles: int) -> bool {
     return false
 }
 
-count_blocked :: proc(grid: [][]rune) -> int {
+count_blocked :: proc(grid: [][]u8) -> int {
     count := 0
     for row in grid {
         for c in row {
@@ -301,11 +308,10 @@ count_blocked :: proc(grid: [][]rune) -> int {
     return count
 }
 
-test_and_try :: proc(grid: [][]rune) -> [][]rune {
+test_and_try :: proc(grid: [][]u8) -> [][]u8 {
     blocked := count_blocked(grid)
-    fmt.println("blocked:",blocked)
 
-    stack : [dynamic][][]rune
+    stack : [dynamic][][]u8
     append(&stack, copy(grid))
 
     width := len(grid[0])
@@ -314,6 +320,8 @@ test_and_try :: proc(grid: [][]rune) -> [][]rune {
     outer: for {
         // try to optimize 
         item := pop(&stack)
+        defer free_grid(item)
+        
         pass(&item)
 
         // check if finished if so return  
@@ -326,33 +334,47 @@ test_and_try :: proc(grid: [][]rune) -> [][]rune {
             for j:=0; j<width; j+= 1 {
                 c := item[i][j]
                 if c == '.' {
-                    item[i][j] = '-'
-                    append(&stack, item)
+                    if can_be_dash(item, i, j, width, height) {
+                        n_item := copy(item)
+                        n_item[i][j] = '-'
+                        append(&stack, n_item)
+                    }
 
-                    n_item := copy(item)
-                    n_item[i][j] = '|'
-                    append(&stack, n_item)
+                    if can_be_pipe(item, i, j, width, height) {
+                        n_item := copy(item)
+                        n_item[i][j] = '|'
+                        append(&stack, n_item)
+                    }
 
-                    n_item = copy(item)
-                    n_item[i][j] = 'F'
-                    append(&stack, n_item)
+                    if can_be_f(item, i, j, width, height) {
+                        n_item := copy(item)
+                        n_item[i][j] = 'F'
+                        append(&stack, n_item)
+                    }
 
-                    n_item = copy(item)
-                    n_item[i][j] = '7'
-                    append(&stack, n_item)
+                    if can_be_7(item, i, j, width, height) {
+                        n_item := copy(item)
+                        n_item[i][j] = '7'
+                        append(&stack, n_item)
+                    }
 
-                    n_item = copy(item)
-                    n_item[i][j] = 'L'
-                    append(&stack, n_item)
+                    if can_be_l(item, i, j, width, height) {
+                        n_item := copy(item)
+                        n_item[i][j] = 'L'
+                        append(&stack, n_item)
+                    }
 
-                    n_item = copy(item)
-                    n_item[i][j] = 'J'
-                    append(&stack, n_item)
-                    
+                    if can_be_j(item, i, j, width, height) {
+                        n_item := copy(item)
+                        n_item[i][j] = 'J'
+                        append(&stack, n_item)
+                    }
+
                     continue outer
                 }
             }
         }
+
     }
 
     return grid
