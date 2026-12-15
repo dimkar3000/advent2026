@@ -319,7 +319,7 @@ test_and_try :: proc(grid: [][]u8) -> [][]u8 {
 
     outer: for {
         // try to optimize 
-        item := pop_front(&stack)
+        item := pop(&stack)
         
         pass(&item)
 
