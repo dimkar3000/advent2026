@@ -3,7 +3,6 @@ package day9
 import "core:fmt"
 import "core:os"
 import "core:bufio"
-import "core:slice"
 
 Puzzle :: struct {
     grid: [][]u8,
@@ -43,133 +42,161 @@ read_input :: proc(input: string) -> Puzzle {
     return Puzzle{runes[:]}
 }
 
-allows_left :: []u8 { '.', '-', 'F', 'L' }
-allows_right :: []u8 { '.', '-', 'J', '7' }
-allows_up :: []u8 { '.', '|', 'F', '7' }
-allows_down :: []u8 { '.', '|', 'J', 'L' }
+DIR_LEFT :: u8(1 << 0)
+DIR_RIGHT :: u8(1 << 1)
+DIR_UP :: u8(1 << 2)
+DIR_DOWN :: u8(1 << 3)
 
-common_rules :: proc(grid: [][]u8, row, column, width, height: int) -> (bool, bool, bool, bool) {
-    left_ok := column > 0 && slice.contains(allows_left, grid[row][column - 1])
-    right_ok := column < width-1 && slice.contains(allows_right, grid[row][column + 1])
-    up_ok := row > 0  && slice.contains(allows_up, grid[row - 1][column])
-    down_ok := row < height-1 && slice.contains(allows_down, grid[row + 1][column])
-
-    return left_ok, right_ok, up_ok, down_ok
+Shape :: struct {
+    links: u8,
+    char: u8,
 }
 
-can_be_dash ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
-    up_c := row > 0 ? grid[row - 1][column] : '#'
-    down_c := row < height-1 ? grid[row + 1][column] : '#'
-
-    left_ok, right_ok, up_ok, down_ok := common_rules(grid, row, column, width, height)
-
-    return left_ok && right_ok && !(up_ok && up_c != '.') && !(down_ok && down_c != '.')
+SHAPES :: [6]Shape{
+    {DIR_LEFT | DIR_RIGHT, '-'},
+    {DIR_UP | DIR_DOWN, '|'},
+    {DIR_RIGHT | DIR_DOWN, 'F'},
+    {DIR_LEFT | DIR_DOWN, '7'},
+    {DIR_RIGHT | DIR_UP, 'L'},
+    {DIR_LEFT | DIR_UP, 'J'},
 }
 
-can_be_pipe ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
-    left_c := column > 0 ? grid[row][column - 1] : '#'
-    right_c := column < width-1 ? grid[row][column + 1] : '#'
-
-    left_ok, right_ok, up_ok, down_ok := common_rules(grid, row, column, width, height)
-
-    return up_ok && down_ok && !(left_ok && left_c != '.') && !(right_ok && right_c != '.')
+// Directions in which a tile accepts a connection.
+tile_links :: proc(c: u8) -> u8 {
+    switch c {
+    case '.': return DIR_LEFT | DIR_RIGHT | DIR_UP | DIR_DOWN
+    case '-': return DIR_LEFT | DIR_RIGHT
+    case '|': return DIR_UP | DIR_DOWN
+    case 'F': return DIR_RIGHT | DIR_DOWN
+    case '7': return DIR_LEFT | DIR_DOWN
+    case 'L': return DIR_RIGHT | DIR_UP
+    case 'J': return DIR_LEFT | DIR_UP
+    }
+    return 0
 }
 
+// Bitmask of the shapes that fit at a dot: a shape must only link in allowed
+// directions, and must link toward every fixed neighbour that points here.
+allowed_shapes :: proc(grid: [][]u8, row, column, width, height: int) -> u8 {
+    link: u8
+    need: u8
 
-can_be_7 ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
-    right_c := column < width-1 ? grid[row][column + 1] : '#'
-    up_c := row > 0 ? grid[row - 1][column] : '#'
+    if column > 0 {
+        c := grid[row][column - 1]
+        if (tile_links(c) & DIR_RIGHT) != 0 {
+            link |= DIR_LEFT
+            if c != '.' {
+                need |= DIR_LEFT
+            }
+        }
+    }
 
-    left_ok, right_ok, up_ok, down_ok := common_rules(grid, row, column, width, height)
+    if column < width - 1 {
+        c := grid[row][column + 1]
+        if (tile_links(c) & DIR_LEFT) != 0 {
+            link |= DIR_RIGHT
+            if c != '.' {
+                need |= DIR_RIGHT
+            }
+        }
+    }
 
-    return left_ok && down_ok && !(right_ok && right_c != '.') && !(up_ok && up_c != '.')
+    if row > 0 {
+        c := grid[row - 1][column]
+        if (tile_links(c) & DIR_DOWN) != 0 {
+            link |= DIR_UP
+            if c != '.' {
+                need |= DIR_UP
+            }
+        }
+    }
+
+    if row < height - 1 {
+        c := grid[row + 1][column]
+        if (tile_links(c) & DIR_UP) != 0 {
+            link |= DIR_DOWN
+            if c != '.' {
+                need |= DIR_DOWN
+            }
+        }
+    }
+
+    mask: u8
+    for shape, i in SHAPES {
+        if (shape.links & link) == shape.links && (need & shape.links) == need {
+            mask |= 1 << u8(i)
+        }
+    }
+    return mask
 }
 
-can_be_f ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
-    left_c := column > 0 ? grid[row][column - 1] : '#'
-    up_c := row > 0 ? grid[row - 1][column] : '#'
-
-    left_ok, right_ok, up_ok, down_ok := common_rules(grid, row, column, width, height)
-
-    return right_ok && down_ok && !(left_ok && left_c != '.') && !(up_ok && up_c != '.')
+Change :: struct {
+    row, column: i32,
+    old: u8,
 }
 
-can_be_l ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
-    left_c := column > 0 ? grid[row][column - 1] : '#'
-    down_c := row < height-1 ? grid[row + 1][column] : '#'
-
-    left_ok, right_ok, up_ok, down_ok := common_rules(grid, row, column, width, height)
-
-    return right_ok && up_ok && !(left_ok && left_c != '.') && !(down_ok && down_c != '.')
+Solver :: struct {
+    grid: [][]u8,
+    width: int,
+    height: int,
+    trail: [dynamic]Change,
 }
 
-can_be_j ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
-    right_c := column < width-1 ? grid[row][column + 1] : '#'
-    down_c := row < height-1 ? grid[row + 1][column] : '#'
-
-    left_ok, right_ok, up_ok, down_ok := common_rules(grid, row, column, width, height)
-
-    return left_ok && up_ok && !(right_ok && right_c != '.') && !(down_ok && down_c != '.')
+set_cell :: proc(s: ^Solver, row, column: int, c: u8) {
+    append(&s.trail, Change{i32(row), i32(column), s.grid[row][column]})
+    s.grid[row][column] = c
 }
 
-pass :: proc(grid: ^[][]u8) {
-    // puzzle.grid[0][0] = 'F'
-    // puzzle.grid[0][len(puzzle.grid[0])- 1] = '7'
-    // puzzle.grid[len(puzzle.grid)- 1][0] = 'L'
-    // puzzle.grid[len(puzzle.grid)- 1][len(puzzle.grid[0])- 1] = 'J'
+undo :: proc(s: ^Solver, mark: int) {
+    for len(s.trail) > mark {
+        change := pop(&s.trail)
+        s.grid[int(change.row)][int(change.column)] = change.old
+    }
+}
 
-    width := len(grid[0])
-    height := len(grid)
+// Force every dot with exactly one possible shape. A dot with no possible
+// shape means the board is dead, so false is returned.
+pass :: proc(s: ^Solver, start_row, start_column: int) -> bool {
+    row := start_row
+    column := start_column
 
     outer: for {
-        for i:=0; i<height; i+= 1 {
-            for j:=0; j<width; j+= 1 {
-
-                if grid[i][j] != '.' {
+        for i := row; i < s.height; i += 1 {
+            first := 0
+            if i == row {
+                first = column
+            }
+            for j := first; j < s.width; j += 1 {
+                if s.grid[i][j] != '.' {
                     continue
                 }
 
-                count_directions := 0
-                last_direction: u8 = '.'
-
-                if can_be_pipe(grid^, i, j, width, height) {
-                    count_directions += 1
-                    last_direction = '|'
+                mask := allowed_shapes(s.grid, i, j, s.width, s.height)
+                if mask == 0 {
+                    return false
                 }
-                
-                if can_be_dash(grid^, i, j, width, height) {
-                    count_directions += 1
-                    last_direction = '-'
-                }
-                
-                if can_be_7(grid^, i, j, width, height) {
-                    count_directions += 1
-                    last_direction = '7'
-                }
-                
-                if can_be_j(grid^, i, j, width, height) {
-                    count_directions += 1
-                    last_direction = 'J'
-                }
-                
-                if can_be_f(grid^, i, j, width, height) {
-                    count_directions += 1
-                    last_direction = 'F'
-                }
-                
-                if can_be_l(grid^, i, j, width, height) {
-                    count_directions += 1
-                    last_direction = 'L'
+                if mask & (mask - 1) != 0 {
+                    continue
                 }
 
-                if count_directions == 1 {
-                    grid[i][j] = last_direction
-                    continue outer
+                for shape, k in SHAPES {
+                    if mask == 1 << u8(k) {
+                        set_cell(s, i, j, shape.char)
+                        break
+                    }
                 }
+
+                // A change can affect the cell above and the cells to the
+                // left on this row, so resume one row earlier.
+                row = max(i - 1, start_row)
+                column = 0
+                continue outer
             }
         }
-        break 
+        break
     }
+
+    return true
 }
 
 print_puzzle :: proc(grid: [][]u8) {
@@ -234,23 +261,7 @@ calculate_direction :: proc(character: u8, move: [2]int) -> [2]int {
     }
 }
 
-copy :: proc(grid: [][]u8) -> [][]u8 {
-    g : [dynamic][]u8
 
-    for row in grid {
-        n_row,_ := slice.clone(row)
-        append(&g, n_row)
-    }
-
-    return g[:]
-}
-
-free_grid :: proc(grid: [][]u8) {
-    for row in grid {
-        delete(row)
-    }
-    delete(grid)
-}
 
 walk :: proc(grid: [][]u8, blocked_tiles: int) -> bool {
     position : [2]int
@@ -308,84 +319,81 @@ count_blocked :: proc(grid: [][]u8) -> int {
     return count
 }
 
-test_and_try :: proc(grid: [][]u8) -> [][]u8 {
-    blocked := count_blocked(grid)
+search :: proc(s: ^Solver, blocked: int, scan_row, scan_column: int) -> bool {
+    row := -1
+    column := -1
 
-    stack : [dynamic][][]u8
-    append(&stack, copy(grid))
+    outer: for i := scan_row; i < s.height; i += 1 {
+        first := 0
+        if i == scan_row {
+            first = scan_column
+        }
+        for j := first; j < s.width; j += 1 {
+            if s.grid[i][j] == '.' {
+                row = i
+                column = j
+                break outer
+            }
+        }
+    }
 
-    width := len(grid[0])
-    height := len(grid)
+    // A loop cannot be complete while dots remain.
+    if row == -1 {
+        return walk(s.grid, blocked)
+    }
 
-    outer: for {
-        // try to optimize 
-        item := pop(&stack)
-        
-        pass(&item)
+    mask := allowed_shapes(s.grid, row, column, s.width, s.height)
+    if mask == 0 {
+        return false
+    }
 
-        // check if finished if so return  
-        if walk(item, blocked) {
-            return item
+    next_row := row
+    next_column := column + 1
+    if next_column >= s.width {
+        next_row = row + 1
+        next_column = 0
+    }
+
+    for shape, i in SHAPES {
+        if mask & (1 << u8(i)) == 0 {
+            continue
         }
 
-        // if not find the first we can guess and put it modified in the stack
-        for i:=0; i<height; i+= 1 {
-            for j:=0; j<width; j+= 1 {
-                c := item[i][j]
-                if c == '.' {
-                    if can_be_dash(item, i, j, width, height) {
-                        n_item := copy(item)
-                        n_item[i][j] = '-'
-                        append(&stack, n_item)
-                    }
+        mark := len(s.trail)
+        set_cell(s, row, column, shape.char)
 
-                    if can_be_pipe(item, i, j, width, height) {
-                        n_item := copy(item)
-                        n_item[i][j] = '|'
-                        append(&stack, n_item)
-                    }
-
-                    if can_be_f(item, i, j, width, height) {
-                        n_item := copy(item)
-                        n_item[i][j] = 'F'
-                        append(&stack, n_item)
-                    }
-
-                    if can_be_7(item, i, j, width, height) {
-                        n_item := copy(item)
-                        n_item[i][j] = '7'
-                        append(&stack, n_item)
-                    }
-
-                    if can_be_l(item, i, j, width, height) {
-                        n_item := copy(item)
-                        n_item[i][j] = 'L'
-                        append(&stack, n_item)
-                    }
-
-                    if can_be_j(item, i, j, width, height) {
-                        n_item := copy(item)
-                        n_item[i][j] = 'J'
-                        append(&stack, n_item)
-                    }
-
-                    free_grid(item)
-                    continue outer
-                }
+        if pass(s, next_row, next_column) {
+            if search(s, blocked, next_row, next_column) {
+                return true
             }
         }
 
-        // No tile left to branch on: this board is a dead end.
-        free_grid(item)
+        undo(s, mark)
     }
 
-    return grid
+    return false
+}
+
+test_and_try :: proc(s: ^Solver) -> [][]u8 {
+    blocked := count_blocked(s.grid)
+
+    search(s, blocked, 0, 0)
+
+    return s.grid
 }
 
 run :: proc(input: string) {
     puzzle := read_input(input)
-    pass(&puzzle.grid)
 
-    fmt.println("Part 1:", print_time(puzzle.grid))
-    fmt.println("Part 2:", print_time(test_and_try(puzzle.grid)))
+    solver := Solver{
+        grid = puzzle.grid,
+        width = len(puzzle.grid[0]),
+        height = len(puzzle.grid),
+    }
+    defer delete(solver.trail)
+
+    pass(&solver, 0, 0)
+
+    fmt.println("Part 1:", print_time(solver.grid))
+    fmt.println("Part 2:", print_time(test_and_try(&solver)))
 }
