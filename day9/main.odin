@@ -112,7 +112,7 @@ can_be_j ::proc(grid: [][]u8, row, column, width, height: int) -> bool {
     return left_ok && up_ok && !(right_ok && right_c != '.') && !(down_ok && down_c != '.')
 }
 
-pass :: proc(grid: ^[][]u8) {
+pass :: proc(grid: ^[][]u8, start_row := 0, start_column := 0) {
     // puzzle.grid[0][0] = 'F'
     // puzzle.grid[0][len(puzzle.grid[0])- 1] = '7'
     // puzzle.grid[len(puzzle.grid)- 1][0] = 'L'
@@ -121,9 +121,19 @@ pass :: proc(grid: ^[][]u8) {
     width := len(grid[0])
     height := len(grid)
 
+    // Resume scanning from `start_row`/`start_column` instead of the top-left.
+    // After a cell is forced, only its immediate neighbours (one row up and
+    // the current row left of it) can have become forced, so restart there.
+    row := start_row
+    column := start_column
+
     outer: for {
-        for i:=0; i<height; i+= 1 {
-            for j:=0; j<width; j+= 1 {
+        for i:=row; i<height; i+= 1 {
+            first := 0
+            if i == row {
+                first = column
+            }
+            for j:=first; j<width; j+= 1 {
 
                 if grid[i][j] != '.' {
                     continue
@@ -164,6 +174,10 @@ pass :: proc(grid: ^[][]u8) {
 
                 if count_directions == 1 {
                     grid[i][j] = last_direction
+                    // A change can force the cell directly above and cells to
+                    // the left on this row, so resume one row up from column 0.
+                    row = i > 0 ? i - 1 : 0
+                    column = 0
                     continue outer
                 }
             }
@@ -308,21 +322,26 @@ count_blocked :: proc(grid: [][]u8) -> int {
     return count
 }
 
+Node :: struct {
+    grid: [][]u8,
+    row, column: int,
+}
+
 test_and_try :: proc(grid: [][]u8) -> [][]u8 {
     blocked := count_blocked(grid)
 
-    stack : [dynamic][][]u8
-    append(&stack, copy(grid))
+    stack : [dynamic]Node
+    append(&stack, Node{copy(grid), 0, 0})
 
     width := len(grid[0])
     height := len(grid)
 
     outer: for {
         // try to optimize 
-        item := pop(&stack)
-        defer free_grid(item)
-        
-        pass(&item)
+        node := pop(&stack)
+        item := node.grid
+
+        pass(&item, node.row, node.column)
 
         // check if finished if so return  
         if walk(item, blocked) {
@@ -334,47 +353,52 @@ test_and_try :: proc(grid: [][]u8) -> [][]u8 {
             for j:=0; j<width; j+= 1 {
                 c := item[i][j]
                 if c == '.' {
+                    // The next pass only has to start one row above the guess.
+                    next_row := i > 0 ? i - 1 : 0
+
                     if can_be_dash(item, i, j, width, height) {
                         n_item := copy(item)
                         n_item[i][j] = '-'
-                        append(&stack, n_item)
+                        append(&stack, Node{n_item, next_row, 0})
                     }
 
                     if can_be_pipe(item, i, j, width, height) {
                         n_item := copy(item)
                         n_item[i][j] = '|'
-                        append(&stack, n_item)
+                        append(&stack, Node{n_item, next_row, 0})
                     }
 
                     if can_be_f(item, i, j, width, height) {
                         n_item := copy(item)
                         n_item[i][j] = 'F'
-                        append(&stack, n_item)
+                        append(&stack, Node{n_item, next_row, 0})
                     }
 
                     if can_be_7(item, i, j, width, height) {
                         n_item := copy(item)
                         n_item[i][j] = '7'
-                        append(&stack, n_item)
+                        append(&stack, Node{n_item, next_row, 0})
                     }
 
                     if can_be_l(item, i, j, width, height) {
                         n_item := copy(item)
                         n_item[i][j] = 'L'
-                        append(&stack, n_item)
+                        append(&stack, Node{n_item, next_row, 0})
                     }
 
                     if can_be_j(item, i, j, width, height) {
                         n_item := copy(item)
                         n_item[i][j] = 'J'
-                        append(&stack, n_item)
+                        append(&stack, Node{n_item, next_row, 0})
                     }
 
+                    free_grid(item)
                     continue outer
                 }
             }
         }
 
+        free_grid(item)
     }
 
     return grid
