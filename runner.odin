@@ -9,6 +9,7 @@ import "day5"
 import "day6"
 import "day7"
 import "day8"
+import "day9"
 
 main :: proc() {
 	// fmt.println("Day 1:")
@@ -32,6 +33,9 @@ main :: proc() {
 	// fmt.println("\nDay 7:")
 	// day7.run("day7/input.txt")
 
-	fmt.println("\nDay 8:")
-	day8.run("day8/input.txt")
+	// fmt.println("\nDay 8:")
+	// day8.run("day8/input.txt")
+
+	fmt.println("\nDay 9:")
+	day9.run("day9/input.txt")
 }

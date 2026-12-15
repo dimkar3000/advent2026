@@ -13,7 +13,7 @@ BetweenOp :: struct{id, a, b: string}
 Op :: union {
 	LocationOp,
 	FromOp,
-	BetweenOp
+	BetweenOp,
 }
 
 parse_instruction :: proc(line: string) -> Op {
@@ -83,7 +83,7 @@ read_input :: proc(filepath: string) -> Puzzle {
 }
 
 Puzzle :: struct {
-	intructions: map[string]string
+	intructions: map[string]string,
 }
 
 Tuple :: struct {key :string, value: Maybe(Op)}
