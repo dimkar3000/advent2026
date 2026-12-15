@@ -320,7 +320,6 @@ test_and_try :: proc(grid: [][]u8) -> [][]u8 {
     outer: for {
         // try to optimize 
         item := pop(&stack)
-        defer free_grid(item)
         
         pass(&item)
 
@@ -370,11 +369,14 @@ test_and_try :: proc(grid: [][]u8) -> [][]u8 {
                         append(&stack, n_item)
                     }
 
+                    free_grid(item)
                     continue outer
                 }
             }
         }
 
+        // No tile left to branch on: this board is a dead end.
+        free_grid(item)
     }
 
     return grid
