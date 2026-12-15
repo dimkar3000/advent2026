@@ -3,6 +3,7 @@ package day9
 import "core:fmt"
 import "core:os"
 import "core:bufio"
+import "dsu"
 
 Puzzle :: struct {
     grid: [][]u8,
@@ -61,7 +62,6 @@ SHAPES :: [6]Shape{
     {DIR_LEFT | DIR_UP, 'J'},
 }
 
-// Directions in which a tile accepts a connection.
 tile_links :: proc(c: u8) -> u8 {
     switch c {
     case '.': return DIR_LEFT | DIR_RIGHT | DIR_UP | DIR_DOWN
@@ -75,8 +75,6 @@ tile_links :: proc(c: u8) -> u8 {
     return 0
 }
 
-// Bitmask of the shapes that fit at a dot: a shape must only link in allowed
-// directions, and must link toward every fixed neighbour that points here.
 allowed_shapes :: proc(grid: [][]u8, row, column, width, height: int) -> u8 {
     link: u8
     need: u8
@@ -140,63 +138,273 @@ Solver :: struct {
     width: int,
     height: int,
     trail: [dynamic]Change,
+    dsu: dsu.DSU,
+    queue: [dynamic]int,
+    remaining_dots: int,
+    solved: bool,
+    dead: bool,
 }
 
-set_cell :: proc(s: ^Solver, row, column: int, c: u8) {
-    append(&s.trail, Change{i32(row), i32(column), s.grid[row][column]})
-    s.grid[row][column] = c
-}
+solver_init :: proc(s: ^Solver, grid: [][]u8) -> bool {
+    s.grid = grid
+    s.width = len(grid[0])
+    s.height = len(grid)
 
-undo :: proc(s: ^Solver, mark: int) {
-    for len(s.trail) > mark {
-        change := pop(&s.trail)
-        s.grid[int(change.row)][int(change.column)] = change.old
-    }
-}
+    size := s.width * s.height
+    s.trail = make([dynamic]Change, 0, size)
+    dsu.init(&s.dsu, size)
+    s.queue = make([dynamic]int, 0, size)
 
-// Force every dot with exactly one possible shape. A dot with no possible
-// shape means the board is dead, so false is returned.
-pass :: proc(s: ^Solver, start_row, start_column: int) -> bool {
-    row := start_row
-    column := start_column
-
-    outer: for {
-        for i := row; i < s.height; i += 1 {
-            first := 0
-            if i == row {
-                first = column
-            }
-            for j := first; j < s.width; j += 1 {
-                if s.grid[i][j] != '.' {
-                    continue
-                }
-
-                mask := allowed_shapes(s.grid, i, j, s.width, s.height)
-                if mask == 0 {
-                    return false
-                }
-                if mask & (mask - 1) != 0 {
-                    continue
-                }
-
-                for shape, k in SHAPES {
-                    if mask == 1 << u8(k) {
-                        set_cell(s, i, j, shape.char)
-                        break
-                    }
-                }
-
-                // A change can affect the cell above and the cells to the
-                // left on this row, so resume one row earlier.
-                row = max(i - 1, start_row)
-                column = 0
-                continue outer
+    for row in 0..<s.height {
+        for column in 0..<s.width {
+            if s.grid[row][column] == '.' {
+                s.remaining_dots += 1
             }
         }
-        break
+    }
+
+    // Link the fixed tiles. Each edge is visited once (right/down only).
+    cycle := false
+    for row in 0..<s.height {
+        for column in 0..<s.width {
+            c := s.grid[row][column]
+            if c == '.' || c == '#' {
+                continue
+            }
+
+            links := tile_links(c)
+            index := row * s.width + column
+
+            if (links & DIR_RIGHT) != 0 && column + 1 < s.width {
+                neighbor := s.grid[row][column + 1]
+                if neighbor != '.' && neighbor != '#' {
+                    if !dsu.merge(&s.dsu, index, index + 1) {
+                        cycle = true
+                    }
+                }
+            }
+
+            if (links & DIR_DOWN) != 0 && row + 1 < s.height {
+                neighbor := s.grid[row + 1][column]
+                if neighbor != '.' && neighbor != '#' {
+                    if !dsu.merge(&s.dsu, index, index + s.width) {
+                        cycle = true
+                    }
+                }
+            }
+        }
+    }
+
+    if cycle && s.remaining_dots > 0 {
+        s.dead = true
+    }
+
+    return !s.dead
+}
+
+solver_destroy :: proc(s: ^Solver) {
+    delete(s.trail)
+    dsu.destroy(&s.dsu)
+    delete(s.queue)
+}
+
+place_tile :: proc(s: ^Solver, row, column: int, c: u8) -> bool {
+    append(&s.trail, Change{i32(row), i32(column), s.grid[row][column]})
+    s.grid[row][column] = c
+    s.remaining_dots -= 1
+
+    links := tile_links(c)
+    index := row * s.width + column
+
+    neighbors: [2]int
+    count := 0
+
+    if (links & DIR_LEFT) != 0 {
+        if column == 0 {
+            return false
+        }
+        neighbor := s.grid[row][column - 1]
+        if neighbor == '#' {
+            return false
+        }
+        if neighbor != '.' {
+            neighbors[count] = index - 1
+            count += 1
+        }
+    }
+
+    if (links & DIR_RIGHT) != 0 {
+        if column + 1 >= s.width {
+            return false
+        }
+        neighbor := s.grid[row][column + 1]
+        if neighbor == '#' {
+            return false
+        }
+        if neighbor != '.' {
+            neighbors[count] = index + 1
+            count += 1
+        }
+    }
+
+    if (links & DIR_UP) != 0 {
+        if row == 0 {
+            return false
+        }
+        neighbor := s.grid[row - 1][column]
+        if neighbor == '#' {
+            return false
+        }
+        if neighbor != '.' {
+            neighbors[count] = index - s.width
+            count += 1
+        }
+    }
+
+    if (links & DIR_DOWN) != 0 {
+        if row + 1 >= s.height {
+            return false
+        }
+        neighbor := s.grid[row + 1][column]
+        if neighbor == '#' {
+            return false
+        }
+        if neighbor != '.' {
+            neighbors[count] = index + s.width
+            count += 1
+        }
+    }
+
+    cycle := count == 2 && dsu.find(&s.dsu, neighbors[0]) == dsu.find(&s.dsu, neighbors[1])
+
+    if count == 1 {
+        dsu.merge(&s.dsu, index, neighbors[0])
+    } else if count == 2 {
+        dsu.merge(&s.dsu, index, neighbors[0])
+        dsu.merge(&s.dsu, index, neighbors[1])
+    }
+
+    if cycle {
+        if s.remaining_dots == 0 {
+            s.solved = true
+            return true
+        }
+        return false
     }
 
     return true
+}
+
+Mark :: struct {
+    trail: int,
+    dsu: int,
+}
+
+solver_mark :: proc(s: ^Solver) -> Mark {
+    return Mark{trail = len(s.trail), dsu = dsu.mark(&s.dsu)}
+}
+
+undo :: proc(s: ^Solver, mark: Mark) {
+    for len(s.trail) > mark.trail {
+        change := pop(&s.trail)
+        s.grid[int(change.row)][int(change.column)] = change.old
+        if change.old == '.' {
+            s.remaining_dots += 1
+        }
+    }
+    dsu.undo(&s.dsu, mark.dsu)
+    s.solved = false
+}
+
+enqueue_neighbors :: proc(s: ^Solver, row, column: int) {
+    if row > 0 && s.grid[row - 1][column] == '.' {
+        append(&s.queue, (row - 1) * s.width + column)
+    }
+    if row + 1 < s.height && s.grid[row + 1][column] == '.' {
+        append(&s.queue, (row + 1) * s.width + column)
+    }
+    if column > 0 && s.grid[row][column - 1] == '.' {
+        append(&s.queue, row * s.width + column - 1)
+    }
+    if column + 1 < s.width && s.grid[row][column + 1] == '.' {
+        append(&s.queue, row * s.width + column + 1)
+    }
+}
+
+propagate :: proc(s: ^Solver) -> bool {
+    for len(s.queue) > 0 {
+        index := pop(&s.queue)
+        row := index / s.width
+        column := index % s.width
+
+        // It may have been filled by another propagation in the meantime.
+        if s.grid[row][column] != '.' {
+            continue
+        }
+
+        mask := allowed_shapes(s.grid, row, column, s.width, s.height)
+        if mask == 0 {
+            return false
+        }
+        if mask & (mask - 1) != 0 {
+            continue
+        }
+
+        forced: u8
+        for shape, k in SHAPES {
+            if mask == 1 << u8(k) {
+                forced = shape.char
+                break
+            }
+        }
+
+        if !place_tile(s, row, column, forced) {
+            return false
+        }
+        enqueue_neighbors(s, row, column)
+    }
+
+    return true
+}
+
+// Propagate the constraints created by placing the cell at (row, column).
+pass :: proc(s: ^Solver, row, column: int) -> bool {
+    clear(&s.queue)
+    enqueue_neighbors(s, row, column)
+    return propagate(s)
+}
+
+// Initial propagation: every dot is a candidate.
+initial_pass :: proc(s: ^Solver) -> bool {
+    clear(&s.queue)
+    for row in 0..<s.height {
+        for column in 0..<s.width {
+            if s.grid[row][column] == '.' {
+                append(&s.queue, row * s.width + column)
+            }
+        }
+    }
+    return propagate(s)
+}
+
+// The board is one loop when every open tile is in the same component. With
+// two links per tile, a single component is a single cycle.
+solved_board :: proc(s: ^Solver) -> bool {
+    root := -1
+    for row in 0..<s.height {
+        for column in 0..<s.width {
+            if s.grid[row][column] == '#' {
+                continue
+            }
+            r := dsu.find(&s.dsu, row * s.width + column)
+            if root == -1 {
+                root = r
+            } else if r != root {
+                return false
+            }
+        }
+    }
+    return root != -1
 }
 
 print_puzzle :: proc(grid: [][]u8) {
@@ -261,8 +469,6 @@ calculate_direction :: proc(character: u8, move: [2]int) -> [2]int {
     }
 }
 
-
-
 walk :: proc(grid: [][]u8, blocked_tiles: int) -> bool {
     position : [2]int
     move := right_move
@@ -319,7 +525,7 @@ count_blocked :: proc(grid: [][]u8) -> int {
     return count
 }
 
-search :: proc(s: ^Solver, blocked: int, scan_row, scan_column: int) -> bool {
+search :: proc(s: ^Solver, scan_row, scan_column: int) -> bool {
     row := -1
     column := -1
 
@@ -337,9 +543,9 @@ search :: proc(s: ^Solver, blocked: int, scan_row, scan_column: int) -> bool {
         }
     }
 
-    // A loop cannot be complete while dots remain.
+    // No dot is left: either the board is one loop or this branch is dead.
     if row == -1 {
-        return walk(s.grid, blocked)
+        return solved_board(s)
     }
 
     mask := allowed_shapes(s.grid, row, column, s.width, s.height)
@@ -359,12 +565,20 @@ search :: proc(s: ^Solver, blocked: int, scan_row, scan_column: int) -> bool {
             continue
         }
 
-        mark := len(s.trail)
-        set_cell(s, row, column, shape.char)
-
-        if pass(s, next_row, next_column) {
-            if search(s, blocked, next_row, next_column) {
-                return true
+        mark := solver_mark(s)
+        if place_tile(s, row, column, shape.char) {
+            if s.solved {
+                if solved_board(s) {
+                    return true
+                }
+            } else if pass(s, row, column) {
+                if s.solved {
+                    if solved_board(s) {
+                        return true
+                    }
+                } else if search(s, next_row, next_column) {
+                    return true
+                }
             }
         }
 
@@ -375,9 +589,14 @@ search :: proc(s: ^Solver, blocked: int, scan_row, scan_column: int) -> bool {
 }
 
 test_and_try :: proc(s: ^Solver) -> [][]u8 {
-    blocked := count_blocked(s.grid)
-
-    search(s, blocked, 0, 0)
+    if search(s, 0, 0) {
+        blocked := count_blocked(s.grid)
+        if !walk(s.grid, blocked) {
+            fmt.eprintln("day9: internal error: DSU solution failed the loop walk")
+        }
+    } else {
+        fmt.eprintln("day9: no solution found")
+    }
 
     return s.grid
 }
@@ -385,14 +604,18 @@ test_and_try :: proc(s: ^Solver) -> [][]u8 {
 run :: proc(input: string) {
     puzzle := read_input(input)
 
-    solver := Solver{
-        grid = puzzle.grid,
-        width = len(puzzle.grid[0]),
-        height = len(puzzle.grid),
-    }
-    defer delete(solver.trail)
+    solver := Solver{}
+    defer solver_destroy(&solver)
 
-    pass(&solver, 0, 0)
+    if !solver_init(&solver, puzzle.grid) {
+        fmt.eprintln("day9: initial board is already contradictory")
+        return
+    }
+
+    if !initial_pass(&solver) {
+        fmt.eprintln("day9: initial propagation is contradictory")
+        return
+    }
 
     fmt.println("Part 1:", print_time(solver.grid))
     fmt.println("Part 2:", print_time(test_and_try(&solver)))
