@@ -10,7 +10,8 @@ import "core:fmt"
 // import "day7"
 // import "day8"
 // import "day9"
-import "day10"
+// import "day10"
+import "day11"
 
 main :: proc() {
 	// fmt.println("Day 1:")
@@ -40,6 +41,9 @@ main :: proc() {
 	// fmt.println("\nDay 9:")
 	// day9.run("day9/input.txt")
 
-	fmt.println("\nDay 10:")
-	day10.run("day10/input.txt")
+	// fmt.println("\nDay 10:")
+	// day10.run("day10/input.txt")
+
+	fmt.println("\nDay 11:")
+	day11.run("day11/input.txt")
 }
