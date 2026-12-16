@@ -23,11 +23,11 @@ SubOp :: struct {
 
 Op :: union {
     AddOp,
-    SubOp
+    SubOp,
 }
 
 Puzzle :: struct {
-    ops: []Op
+    ops: []Op,
 }
 
 less :: proc (a,b: i64) -> bool { return a < b}
@@ -135,116 +135,91 @@ solve_p1 :: proc(puzzle: Puzzle) -> i64 {
     return acc
 }
 solve_p2 :: proc(puzzle: Puzzle) -> i64 {
-    acc : [dynamic][2]i64
-    append(&acc, {2026,2026})
+    acc: [dynamic][2]i64
+    scratch: [dynamic][2]i64
 
-    for i:= 0; i < len(puzzle.ops); i+= 1 {
-        // reverse
-        op := puzzle.ops[len(puzzle.ops) - 1 - i]
-        // fmt.println(op)
+    append(&acc, {2026, 2026})
 
-        new_acc : [dynamic][2]i64
-        // fmt.println("acc processing: ", acc)
-        for range in acc {
-            prev_start: i64
-            prev_end: i64
+    for i := len(puzzle.ops) - 1; i >= 0; i -= 1 {
+        op := puzzle.ops[i]
 
-            start := range[0]
-            end := range[1]
-            
-            r_cond := ' '
-            reference := i64(0)
+        is_add: bool
+        n, reference: i64
+        r_cond: rune
 
-            switch y in op {
-                case AddOp:
-                    prev_start = start - y.n
-                    prev_end = end - y.n
-                    r_cond = y.con_r
-                    reference = y.con_n
-                case SubOp:
-                    prev_start = y.n - end
-                    prev_end = y.n - start
-                    r_cond = y.con_r
-                    reference = y.con_n
-            }
+        switch y in op {
+        case AddOp:
+            is_add = true
+            n = y.n
+            reference = y.con_n
+            r_cond = y.con_r
+        case SubOp:
+            is_add = false
+            n = y.n
+            reference = y.con_n
+            r_cond = y.con_r
+        }
 
-            if r_cond == '<' {
-                // fmt.println("less")
-                if end >= reference {
-                    limit_start := start
-                    if reference > limit_start {
-                        limit_start = reference
-                    }
+        reserve(&scratch, 2 * len(acc))
 
-                    limit_end := end
-                    append(&new_acc, {limit_start, limit_end})
-                }
+        for r in acc {
+            start, end := r[0], r[1]
 
-                if prev_start < reference {
-                    limit_start := prev_start
-
-                    limit_end := prev_end
-                    if reference - 1 < limit_end {
-                        limit_end = reference - 1
-                    }
-
-                    append(&new_acc, {limit_start, limit_end})
-                }
-            }
-            else if r_cond == '>' {
-                // fmt.println("more")
-                if start <= reference {
-                    limit_start := start
-
-                    limit_end := end
-                    if reference < limit_end {
-                        limit_end = reference
-                    }
-
-                    append(&new_acc, {limit_start, limit_end})
-                }
-
-                if prev_end > reference {
-                    limit_start := prev_start
-                    if reference + 1 > limit_start {
-                        limit_start = reference + 1
-                    }
-
-                    limit_end := prev_end
-
-                    append(&new_acc, {limit_start, limit_end})
-                }
+            prev_start, prev_end: i64
+            if is_add {
+                prev_start = start - n
+                prev_end   = end - n
             } else {
-                append(&new_acc, {prev_start, prev_end})
-                // fmt.println("nothing")
+                prev_start = n - end
+                prev_end   = n - start
             }
 
-            slice.sort_by(new_acc[:], proc(a,b: [2]i64)->bool {return a[0]< b[0]})
-            // fmt.println("after sort:", new_acc)
-
-            for i:= 1; i<len(new_acc); i+= 1 {
-                j := len(new_acc) - i
-
-                if new_acc[j - 1][1] + 1 == new_acc[j][0] {
-                    new_acc[j-1] = {new_acc[j-1][0], new_acc[j][1]}
-                    ordered_remove(&new_acc, j)
+            switch r_cond {
+            case '<':
+                if end >= reference {
+                    append(&scratch, {max(start, reference), end})
                 }
+                if prev_start < reference {
+                    append(&scratch, {prev_start, min(prev_end, reference - 1)})
+                }
+            case '>':
+                if start <= reference {
+                    append(&scratch, {start, min(end, reference)})
+                }
+                if prev_end > reference {
+                    append(&scratch, {max(prev_start, reference + 1), prev_end})
+                }
+            case:
+                append(&scratch, {prev_start, prev_end})
             }
         }
-        // next op
-        delete(acc)
-        acc = new_acc
-        // fmt.println(acc)
-        // fmt.println()
+
+        slice.sort_by(scratch[:], proc(a, b: [2]i64) -> bool {return a[0] < b[0]})
+
+        merged := 0
+        for r in scratch {
+            if merged > 0 && r[0] <= scratch[merged - 1][1] + 1 {
+                if r[1] > scratch[merged - 1][1] {
+                    scratch[merged - 1][1] = r[1]
+                }
+            } else {
+                scratch[merged] = r
+                merged += 1
+            }
+        }
+        resize(&scratch, merged)
+
+        acc, scratch = scratch, acc
+        clear(&scratch)
     }
 
     sum := i64(0)
-    for range in acc {
-        start := range[0]
-        end := range[1]
-        sum += end - start + 1
+    for r in acc {
+        sum += r[1] - r[0] + 1
     }
 
+    delete(acc)
+    delete(scratch)
     return sum
 }
 run :: proc(filename: string) {
